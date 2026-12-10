@@ -83,6 +83,11 @@ final class HistoryStore: Sendable {
                 t.add(column: "expiresAt", .datetime)
             }
         }
+        migrator.registerMigration("v3: text in images") { db in
+            try db.alter(table: "clip") { t in
+                t.add(column: "ocrText", .text)
+            }
+        }
         return migrator
     }
 
@@ -160,6 +165,29 @@ final class HistoryStore: Sendable {
         Log.storage.notice("History cleared")
     }
 
+    /// Saves the words OCR found in an image ("" when there were none).
+    func setOCRText(id: Int64, _ text: String) throws {
+        try writer.write { db in
+            try db.execute(sql: "UPDATE clip SET ocrText = ? WHERE id = ?", arguments: [text, id])
+        }
+    }
+
+    /// Images that haven't been scanned for text yet, newest first, with their
+    /// image data (used to catch up on images saved before v0.4).
+    func imagesNeedingOCR(limit: Int = 50) throws -> [(id: Int64, data: Data)] {
+        try writer.read { db in
+            let ids = try Int64.fetchAll(db, sql: """
+                SELECT id FROM clip WHERE kind = 'image' AND ocrText IS NULL
+                ORDER BY createdAt DESC LIMIT ?
+                """, arguments: [limit])
+            return try ids.compactMap { id -> (id: Int64, data: Data)? in
+                let reps = try ClipRepresentation.filter(ClipRepresentation.Columns.clipId == id).fetchAll(db)
+                guard let data = TextRecognizer.imageData(in: reps.map { (type: $0.type, data: $0.data) }) else { return nil }
+                return (id: id, data: data)
+            }
+        }
+    }
+
     /// Removes unpinned items older than `days` days. Returns how many were removed.
     @discardableResult
     func applyRetention(days: Int, now: Date = .now) throws -> Int {
@@ -209,7 +237,8 @@ final class HistoryStore: Sendable {
         }
     }
 
-    /// Case-insensitive search in the preview text and source app name (F9).
+    /// Case-insensitive search in the preview text, the words found inside
+    /// images, and the source app name (F9).
     /// Pinned matches come first, then newest first.
     func search(_ query: String, limit: Int = 200) throws -> [ClipItem] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -222,7 +251,10 @@ final class HistoryStore: Sendable {
         let pattern = "%\(escaped)%"
         return try writer.read { db in
             try ClipItem
-                .filter(sql: "previewText LIKE ? ESCAPE '\\' OR sourceAppName LIKE ? ESCAPE '\\'", arguments: [pattern, pattern])
+                .filter(
+                    sql: "previewText LIKE ? ESCAPE '\\' OR ocrText LIKE ? ESCAPE '\\' OR sourceAppName LIKE ? ESCAPE '\\'",
+                    arguments: [pattern, pattern, pattern]
+                )
                 .order(ClipItem.Columns.isPinned.desc, ClipItem.Columns.createdAt.desc, ClipItem.Columns.id.desc)
                 .limit(limit)
                 .fetchAll(db)

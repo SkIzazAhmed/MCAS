@@ -176,6 +176,7 @@ final class NotchController {
         openMode = mode
         let front = NSWorkspace.shared.frontmostApplication
         previousApp = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
+        model.pasteTarget = previousApp
         model.reload()
         model.refreshAccessibilityStatus()
 

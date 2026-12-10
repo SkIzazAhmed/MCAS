@@ -9,7 +9,8 @@
 //   Click a row          → pastes it into the app you were using
 //   Shift-click          → pastes as plain text (no fonts, colors or links)
 //   ⌘-click rows         → selects several (numbered in the order you pick)
-//   Right-click          → Pin, Paste as Plain Text, Copy, Delete + smart actions
+//   Right-click          → Pin, Paste as Plain Text, Transform ▸, Copy, Delete
+//                          + smart actions (Open Link, Copy as HEX…)
 // Keyboard (after ⌥⌘V, the cursor is already in the search box):
 //   type                 → filters all history
 //   ↑ / ↓                → moves the highlight
@@ -268,6 +269,7 @@ struct ShelfView: View {
         .contextMenu {
             Button(item.isPinned ? "Unpin" : "Pin") { model.togglePin(item) }
             Button("Paste as Plain Text") { pick(item, plainText: true) }
+            transformMenu(for: item)
             Button("Copy Without Pasting") {
                 model.copyToClipboard(item)
                 close()
@@ -275,6 +277,25 @@ struct ShelfView: View {
             smartActions(for: smart)
             Divider()
             Button("Delete", role: .destructive) { model.delete(item) }
+        }
+    }
+
+    /// Right-click → Transform ▸ UPPERCASE, JSON, Base64… (text items only).
+    @ViewBuilder
+    private func transformMenu(for item: ClipItem) -> some View {
+        if item.kind == .text || item.kind == .richText || item.kind == .url {
+            let transforms = TextTransform.suggestions(for: item.previewText)
+            if !transforms.isEmpty {
+                Menu("Transform") {
+                    ForEach(transforms) { transform in
+                        Button(transform.title) {
+                            close()
+                            model.pasteTransformed(item, transform)
+                            query = ""
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -469,7 +490,15 @@ struct ClipRowView: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
-        .help(String(item.previewText.prefix(300)))
+        .help(tooltip)
+    }
+
+    /// Hover text: the full preview, or for images the words found inside them.
+    private var tooltip: String {
+        if let words = item.ocrText, !words.isEmpty {
+            return "Text in image: " + String(words.prefix(300))
+        }
+        return String(item.previewText.prefix(300))
     }
 
     private var backgroundColor: Color {

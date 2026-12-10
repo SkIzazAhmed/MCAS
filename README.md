@@ -7,7 +7,7 @@ It remembers everything you copy, never stores passwords, and lets you paste one
 ![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black)
 
-> **Status: v0.3 (early but usable).** The notch shelf, search, pinning, multi-paste and the secret guard all work.
+> **Status: v0.4 (early but usable).** The notch shelf, search, pinning, multi-paste, paste transforms and the secret guard all work.
 > There is no signed download yet, so for now you build it from source (see below).
 
 <!-- Add a screenshot or GIF of the notch shelf here: ![MCAS shelf](docs/shelf.png) -->
@@ -18,6 +18,10 @@ It remembers everything you copy, never stores passwords, and lets you paste one
 - Saves text, rich text, links, images, files and screenshots to a history that survives restarts (SQLite).
 - Screenshots taken with ⇧⌘3 / ⇧⌘4 / ⇧⌘5 are added automatically, even though macOS saves them as files.
 - Copying the same thing again moves it to the top instead of making a duplicate.
+- **Clean links:** tracking parameters (`utm_…`, `fbclid`, `gclid`, YouTube/Spotify `si`…) are removed from links
+  as you copy them, both in your history and on the clipboard.
+- **Text in images:** words in screenshots and copied images are read on your Mac (Apple's Vision framework),
+  so search finds them.
 
 **The notch shelf**
 - Hover over the notch to peek, or click it to keep the shelf open.
@@ -33,6 +37,9 @@ It remembers everything you copy, never stores passwords, and lets you paste one
 - **Paste as queue:** select several items; each time you press ⌘V, the next one is pasted.
   Handy for filling in a form field by field.
 - Right-click an item to pin it, paste it as plain text, copy it without pasting, or delete it.
+- **Transform ▸** (right-click): paste text as UPPERCASE, lowercase or Title Case, trimmed, pretty-printed or
+  minified JSON, a JSON string, Base64 or URL encoded/decoded, or a Markdown link. The saved item never changes.
+- **Per-app rules:** choose apps (e.g. Terminal) that always get plain text.
 
 **Privacy**
 - Never saves anything a password manager marks as secret (the [nspasteboard.org](http://nspasteboard.org) markers),
@@ -43,7 +50,7 @@ It remembers everything you copy, never stores passwords, and lets you paste one
 - Clipboard contents are never written to the logs.
 
 **Settings:** shortcut, history length, launch at login, ignored apps, secret guard on/off,
-the "Saved" flash beside the notch, and Accessibility permission status.
+the "Saved" flash beside the notch, clean links, text in images, plain-text apps, and Accessibility permission status.
 
 ## Build and run
 

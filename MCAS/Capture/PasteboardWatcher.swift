@@ -18,6 +18,8 @@ final class PasteboardWatcher {
     var ignoredBundleIDs: Set<String> = SecretFilter.defaultIgnoredBundleIDs
     /// Pattern checks for API keys, card numbers and one-time codes (SecretGuard).
     var secretGuardEnabled = true
+    /// Strip tracking parameters from copied links (LinkCleaner).
+    var cleansLinks = true
 
     private let pasteboard: NSPasteboard
     private let interval: TimeInterval
@@ -96,6 +98,17 @@ final class PasteboardWatcher {
                 expiresAt = now.addingTimeInterval(seconds)
                 Log.capture.info("One-time code: will be deleted in \(Int(seconds))s")
             }
+        }
+
+        if cleansLinks, let text = pasteboard.string(forType: .string), let cleaned = LinkCleaner.cleanText(text) {
+            // Put the clean link on the clipboard too, so your next ⌘V is clean.
+            let item = NSPasteboardItem()
+            item.setString(cleaned, forType: .string)
+            item.setString(cleaned, forType: .URL)
+            pasteboard.clearContents()
+            pasteboard.writeObjects([item])
+            lastChangeCount = pasteboard.changeCount // our own rewrite: don't treat it as a new copy
+            Log.capture.info("Removed tracking parameters from a copied link")
         }
 
         guard var clip = ClipReader.read(from: pasteboard, source: source, now: now) else { return nil }

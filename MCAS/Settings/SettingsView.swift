@@ -48,6 +48,7 @@ struct SettingsView: View {
             general
             history
             privacy
+            paste
             permissions
             about
         }
@@ -127,6 +128,36 @@ struct SettingsView: View {
             Text("Privacy")
         } footer: {
             Text("Copies from these apps are never saved. Password managers (\(SecretFilter.defaultIgnoredBundleIDs.count) apps) are always ignored.")
+        }
+    }
+
+    private var paste: some View {
+        Section {
+            Toggle("Clean tracking from copied links", isOn: Binding(get: { settings.cleansLinks }, set: { settings.setCleansLinks($0) }))
+            Text("Removes utm_…, fbclid, gclid and similar from links as you copy them. The link still works.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Toggle("Read text in images and screenshots", isOn: Binding(get: { settings.readsTextInImages }, set: { settings.setReadsTextInImages($0) }))
+            Text("So searching finds words inside pictures. Done on your Mac; nothing is uploaded.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            ForEach(settings.plainTextApps, id: \.self) { bundleID in
+                HStack {
+                    Text(Self.appName(for: bundleID))
+                    Spacer()
+                    Button("Remove") { settings.removePlainTextApp(bundleID) }
+                }
+            }
+            Menu("Always Paste Plain Text In…") {
+                ForEach(Self.runningApps(excluding: Set(settings.plainTextApps))) { app in
+                    Button(app.name) { settings.addPlainTextApp(app.bundleID) }
+                }
+            }
+        } header: {
+            Text("Paste")
+        } footer: {
+            Text("In the apps listed here, text is always pasted without fonts, colors or links (e.g. Terminal).")
         }
     }
 

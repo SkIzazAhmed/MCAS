@@ -70,6 +70,12 @@ final class AppSettings {
     private(set) var customIgnoredApps: [String]
     /// Show a small "Saved" flash beside the notch after each copy.
     private(set) var showsSaveFlash: Bool
+    /// Strip tracking parameters (utm_…, fbclid…) from links as you copy them.
+    private(set) var cleansLinks: Bool
+    /// Read the words in copied images/screenshots (on-device OCR) for search.
+    private(set) var readsTextInImages: Bool
+    /// Apps that always get plain text when MCAS pastes (e.g. Terminal).
+    private(set) var plainTextApps: [String]
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -79,6 +85,9 @@ final class AppSettings {
         static let secretGuard = "secretGuardEnabled"
         static let ignoredApps = "customIgnoredApps"
         static let saveFlash = "showsSaveFlash"
+        static let cleanLinks = "cleansLinks"
+        static let textInImages = "readsTextInImages"
+        static let plainTextApps = "plainTextApps"
     }
 
     /// Tests pass their own UserDefaults so they never touch your real settings.
@@ -89,6 +98,9 @@ final class AppSettings {
         secretGuardEnabled = defaults.object(forKey: Key.secretGuard) as? Bool ?? true
         customIgnoredApps = defaults.stringArray(forKey: Key.ignoredApps) ?? []
         showsSaveFlash = defaults.object(forKey: Key.saveFlash) as? Bool ?? true
+        cleansLinks = defaults.object(forKey: Key.cleanLinks) as? Bool ?? true
+        readsTextInImages = defaults.object(forKey: Key.textInImages) as? Bool ?? true
+        plainTextApps = defaults.stringArray(forKey: Key.plainTextApps) ?? []
     }
 
     /// Built-in password managers plus your additions.
@@ -118,6 +130,39 @@ final class AppSettings {
         showsSaveFlash = enabled
         defaults.set(enabled, forKey: Key.saveFlash)
         changed()
+    }
+
+    func setCleansLinks(_ enabled: Bool) {
+        cleansLinks = enabled
+        defaults.set(enabled, forKey: Key.cleanLinks)
+        changed()
+    }
+
+    func setReadsTextInImages(_ enabled: Bool) {
+        readsTextInImages = enabled
+        defaults.set(enabled, forKey: Key.textInImages)
+        changed()
+    }
+
+    func addPlainTextApp(_ bundleID: String) {
+        let id = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty, !plainTextApps.contains(id) else { return }
+        plainTextApps.append(id)
+        defaults.set(plainTextApps, forKey: Key.plainTextApps)
+        changed()
+    }
+
+    func removePlainTextApp(_ bundleID: String) {
+        plainTextApps.removeAll { $0 == bundleID }
+        defaults.set(plainTextApps, forKey: Key.plainTextApps)
+        changed()
+    }
+
+    /// Per-app rule: paste plain text into `targetBundleID`? Only text-like
+    /// items are affected; images and files always paste as they are.
+    func shouldPastePlainText(kind: ClipKind, targetBundleID: String?) -> Bool {
+        guard let targetBundleID, plainTextApps.contains(targetBundleID) else { return false }
+        return kind == .text || kind == .richText || kind == .url
     }
 
     func addIgnoredApp(_ bundleID: String) {

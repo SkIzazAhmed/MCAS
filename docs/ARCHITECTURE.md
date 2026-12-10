@@ -1,6 +1,6 @@
 # MCAS architecture
 
-Updated with each feature. Last update: v0.3 (keyboard control, paste queue, smart types, save flash).
+Updated with each feature. Last update: v0.4 (paste transforms, clean links, text in images, per-app rules).
 
 ## How a copy travels
 
@@ -95,3 +95,16 @@ saves them as image items.
   no network): link → host + Open Link; color → swatch + Copy as HEX/RGB; email → New Email; code → monospaced.
 - **Save flash**: `AppModel.onSaved` → `NotchController.showSaveFlash()`, a click-through panel beside
   the notch for ~1 s. Can be turned off in Settings.
+
+## v0.4 additions
+
+- **Paste transforms** (`Paste/TextTransform.swift`): pure functions on the item's full text
+  (`PasteService.text(of:)`); `AppModel.pasteTransformed` pastes the result with `PasteService.pasteText`.
+  The shelf offers only the transforms that fit (`TextTransform.suggestions(for:)`).
+- **Clean links** (`Capture/LinkCleaner.swift`): in `PasteboardWatcher.checkForChanges`, after the secret guard.
+  A cleaned link is written back to the clipboard and `lastChangeCount` is updated so the rewrite isn't saved twice.
+- **Text in images** (`Capture/TextRecognizer.swift`): migration "v3" adds `clip.ocrText` (nil = not scanned,
+  "" = no text). `AppModel.save` runs Vision OCR in a detached background task; `catchUpOnTextInImages` scans up
+  to 50 older images at launch. `HistoryStore.search` also matches `ocrText`.
+- **Per-app rules**: `AppSettings.plainTextApps` + `shouldPastePlainText(kind:targetBundleID:)`. The target app
+  is `AppModel.pasteTarget`, set by `NotchController.open` to the app you were in.
