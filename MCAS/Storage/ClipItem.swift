@@ -29,6 +29,9 @@ struct ClipItem: Identifiable, Equatable, Sendable, Codable, FetchableRecord, Mu
     var isPinned: Bool = false
     /// Set for one-time codes: the item deletes itself at this time (secret guard).
     var expiresAt: Date? = nil
+    /// Words found inside an image by on-device OCR ("" = none found,
+    /// nil = not scanned yet). Searchable, never shown as the item's text.
+    var ocrText: String? = nil
 
     mutating func didInsert(_ inserted: InsertionSuccess) {
         id = inserted.rowID
@@ -40,6 +43,8 @@ struct ClipItem: Identifiable, Equatable, Sendable, Codable, FetchableRecord, Mu
         static let contentHash = Column(CodingKeys.contentHash)
         static let isPinned = Column(CodingKeys.isPinned)
         static let expiresAt = Column(CodingKeys.expiresAt)
+        static let ocrText = Column(CodingKeys.ocrText)
+        static let kind = Column(CodingKeys.kind)
     }
 }
 

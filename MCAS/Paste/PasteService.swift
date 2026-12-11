@@ -77,6 +77,13 @@ final class PasteService {
         return pasteIntoFrontApp()
     }
 
+    /// Pastes text MCAS made (a transformed item, a converted color…).
+    @discardableResult
+    func pasteText(_ text: String) -> Result {
+        Self.writeText(text, to: pasteboard)
+        return pasteIntoFrontApp()
+    }
+
     // MARK: - Several items
 
     /// Joins the text of several items (in the order given) and pastes it once.

@@ -96,6 +96,7 @@ final class AppModel {
         model.watcher.start()
         if model.savesScreenshots { model.screenshotWatcher.start() }
         model.startMaintenance()
+        model.catchUpOnTextInImages()
         model.settingsObserver = NotificationCenter.default.addObserver(
             forName: .mcasSettingsChanged, object: nil, queue: .main
         ) { [weak model] _ in
@@ -113,6 +114,7 @@ final class AppModel {
     private func applySettings() {
         watcher.ignoredBundleIDs = settings.allIgnoredBundleIDs
         watcher.secretGuardEnabled = settings.secretGuardEnabled
+        watcher.cleansLinks = settings.cleansLinks
     }
 
     private func startMaintenance() {
@@ -142,9 +144,13 @@ final class AppModel {
 
     func save(_ clip: CapturedClip) {
         do {
-            try store.save(clip)
+            let item = try store.save(clip)
             reload()
             if settings.showsSaveFlash { onSaved?(clip) }
+            if clip.kind == .image, let id = item.id,
+               let image = TextRecognizer.imageData(in: clip.representations.map { (type: $0.type, data: $0.data) }) {
+                readText(in: image, itemID: id)
+            }
         } catch {
             Log.storage.error("Saving failed: \(error.localizedDescription, privacy: .public)")
         }
@@ -226,6 +232,11 @@ final class AppModel {
 
     /// Puts the item on the clipboard and pastes it into the app you were using.
     func paste(_ item: ClipItem) {
+        // Per-app rule (Settings → Paste): plain text for apps like Terminal.
+        if settings.shouldPastePlainText(kind: item.kind, targetBundleID: pasteTargetBundleID) {
+            pastePlainText(item)
+            return
+        }
         stopQueue()
         do {
             handle(try pasteService.paste(item))
@@ -260,6 +271,56 @@ final class AppModel {
         if result == .copiedNeedsAccessibility {
             needsAccessibility = true
             requestAccessibility()
+        }
+    }
+
+    /// Pastes the item's text after changing it (UPPERCASE, JSON, Base64…).
+    func pasteTransformed(_ item: ClipItem, _ transform: TextTransform) {
+        stopQueue()
+        do {
+            guard let text = try pasteService.text(of: item), let result = transform.apply(text) else {
+                Log.paste.notice("\(transform.rawValue, privacy: .public) doesn't fit this item")
+                NSSound.beep()
+                return
+            }
+            handle(pasteService.pasteText(result))
+        } catch {
+            Log.paste.error("Transform failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// The app the next paste goes into: the one you were in when the shelf
+    /// opened (set by the notch), or else the app in front.
+    @ObservationIgnored var pasteTarget: NSRunningApplication?
+
+    private var pasteTargetBundleID: String? {
+        if let id = pasteTarget?.bundleIdentifier { return id }
+        let front = NSWorkspace.shared.frontmostApplication
+        return front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front?.bundleIdentifier
+    }
+
+    // MARK: - Text in images (on-device OCR, in the background)
+
+    private func readText(in imageData: Data, itemID: Int64) {
+        guard settings.readsTextInImages else { return }
+        let store = self.store
+        Task.detached(priority: .utility) {
+            let text = TextRecognizer.recognizeText(in: imageData) ?? ""
+            try? store.setOCRText(id: itemID, text)
+            if !text.isEmpty { Log.capture.info("Read \(text.count) characters of text in an image") }
+        }
+    }
+
+    /// Scans images saved before this feature existed (up to 50, newest first).
+    func catchUpOnTextInImages() {
+        guard settings.readsTextInImages else { return }
+        let store = self.store
+        Task.detached(priority: .background) {
+            guard let pending = try? store.imagesNeedingOCR(limit: 50), !pending.isEmpty else { return }
+            for image in pending {
+                try? store.setOCRText(id: image.id, TextRecognizer.recognizeText(in: image.data) ?? "")
+            }
+            Log.capture.info("Scanned \(pending.count) older image(s) for text")
         }
     }
 

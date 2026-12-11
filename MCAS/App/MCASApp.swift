@@ -18,6 +18,7 @@ struct MCASApp: App {
             ShelfView(model: model, listHeight: 440) {
                 // Close the panel and hand focus back to the app you were in,
                 // so the paste lands there.
+                model.pasteTarget = nil // decided by whichever app comes to the front
                 NSApplication.shared.keyWindow?.close()
                 NSApplication.shared.deactivate()
             }
