@@ -25,6 +25,9 @@ It remembers everything you copy, never stores passwords, and lets you paste one
 
 **The notch shelf**
 - Hover over the notch to peek, or click it to keep the shelf open.
+- **Search** finds every word you type, in any order, anywhere in an item (its full text, words inside images,
+  or the app it came from). Results are ranked: whole words, phrases, pinned and recent items first. Small typos
+  are forgiven ("recieve" finds "receive"), and searching runs in the background so typing never lags.
 - Press **⌥⌘V** (changeable) to open it with the cursor in search: **↑/↓** to move, **Return** to paste,
   **⇧Return** to paste as plain text, **⌘1–⌘9** to paste one of the first nine items.
 - History is grouped by day. Smart types: links show the site and an *Open Link* action,

@@ -95,11 +95,22 @@ struct ShelfView: View {
             if selection.isEmpty { footer } else { selectionBar }
         }
         .onChange(of: query) {
-            refreshResults()
             highlighted = isSearching ? 0 : nil
         }
-        .onChange(of: model.recentItems) { refreshResults() }
-        .onChange(of: model.pinnedItems) { refreshResults() }
+        // Search again when the query or the history changes. Waits 80 ms so
+        // fast typing doesn't run a search per letter; a newer keystroke
+        // cancels the older search automatically.
+        .task(id: "\(model.dataVersion)|\(query)") {
+            guard isSearching else {
+                results = []
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled else { return }
+            let found = await model.search(query)
+            guard !Task.isCancelled else { return }
+            results = found
+        }
         .onChange(of: model.searchFocusRequest) {
             searchFocused = true
             highlighted = allListed.isEmpty ? nil : 0
@@ -383,10 +394,6 @@ struct ShelfView: View {
     }
 
     // MARK: - Actions
-
-    private func refreshResults() {
-        results = isSearching ? model.search(query) : []
-    }
 
     private func moveHighlight(by step: Int) {
         let count = allListed.count

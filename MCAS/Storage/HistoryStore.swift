@@ -88,8 +88,24 @@ final class HistoryStore: Sendable {
                 t.add(column: "ocrText", .text)
             }
         }
+        migrator.registerMigration("v4: full text for search") { db in
+            try db.alter(table: "clip") { t in
+                t.add(column: "searchText", .text)
+            }
+            // Fill it for history saved before this version, straight from the saved plain text.
+            try db.execute(sql: """
+                UPDATE clip SET searchText = substr((
+                    SELECT CAST(r.data AS TEXT) FROM clipRepresentation r
+                    WHERE r.clipId = clip.id AND r.type = 'public.utf8-plain-text'
+                    ORDER BY r.itemIndex, r.id LIMIT 1
+                ), 1, \(Self.searchTextLimit))
+                """)
+        }
         return migrator
     }
+
+    /// How much of an item's text is kept for search (the full item is always kept for pasting).
+    static let searchTextLimit = 20_000
 
     // MARK: - Writing
 
@@ -124,6 +140,12 @@ final class HistoryStore: Sendable {
             for rep in clip.representations {
                 var row = ClipRepresentation(id: nil, clipId: clipId, itemIndex: rep.itemIndex, type: rep.type, data: rep.data)
                 try row.insert(db)
+            }
+
+            // Full text for search (the preview is cut at 1,000 characters).
+            if let plain = clip.representations.first(where: { $0.type == "public.utf8-plain-text" }) {
+                let text = String(String(decoding: plain.data, as: UTF8.self).prefix(Self.searchTextLimit))
+                try db.execute(sql: "UPDATE clip SET searchText = ? WHERE id = ?", arguments: [text, clipId])
             }
             return item
         }
@@ -259,6 +281,35 @@ final class HistoryStore: Sendable {
                 .limit(limit)
                 .fetchAll(db)
         }
+    }
+
+    /// Everything the search engine needs for every item (no images or raw data).
+    func searchEntries() throws -> [SearchEntry] {
+        try writer.read { db in
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT id, COALESCE(searchText, previewText) AS text, ocrText, sourceAppName, createdAt, isPinned
+                FROM clip
+                """)
+            return rows.map { row in
+                SearchEntry(
+                    id: row["id"],
+                    text: row["text"],
+                    ocrText: row["ocrText"],
+                    appName: row["sourceAppName"],
+                    createdAt: row["createdAt"],
+                    isPinned: row["isPinned"]
+                )
+            }
+        }
+    }
+
+    /// Items for the given ids, in the same order (missing ids are skipped).
+    func items(withIDs ids: [Int64]) throws -> [ClipItem] {
+        guard !ids.isEmpty else { return [] }
+        let found = try writer.read { db in try ClipItem.fetchAll(db, keys: ids) }
+        var byID: [Int64: ClipItem] = [:]
+        for item in found { if let id = item.id { byID[id] = item } }
+        return ids.compactMap { byID[$0] }
     }
 
     func count() throws -> Int {
