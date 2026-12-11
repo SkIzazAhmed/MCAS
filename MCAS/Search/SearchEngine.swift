@@ -134,6 +134,8 @@ struct SearchEngine: Sendable {
             if distance < best { best = distance }
             if best == 1 { break }
         }
+        // editDistance returns maxDistance + 1 for "too different", so check the limit first.
+        guard best <= maxDistance else { return 0 }
         switch best {
         case 0, 1: return 1.0
         case 2: return 0.7
