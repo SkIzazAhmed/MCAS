@@ -108,3 +108,18 @@ saves them as image items.
   to 50 older images at launch. `HistoryStore.search` also matches `ocrText`.
 - **Per-app rules**: `AppSettings.plainTextApps` + `shouldPastePlainText(kind:targetBundleID:)`. The target app
   is `AppModel.pasteTarget`, set by `NotchController.open` to the app you were in.
+
+## Search engine
+
+`Search/SearchEngine.swift` replaced the SQL `LIKE` search in the shelf.
+
+- **Index**: `HistoryStore.searchEntries()` reads id, full text (`clip.searchText`, up to 20,000 characters;
+  migration "v4" filled it for older items), OCR text, app name, date and pin state. No image data.
+- **Matching**: text is folded (lowercase, no accents). Every query word must match: whole word 3.0,
+  start of a word 2.2, inside a word 1.5. If fewer than 20 items match exactly, a second pass also accepts
+  words 1–2 edits away (Damerau–Levenshtein; words of 4+ letters only): 1.0 / 0.7.
+- **Ranking**: + 2 if the words appear together as a phrase, + 0.5 if near the start, + 1 if pinned,
+  + up to 1.5 for recency (decays over about a week). Ties: newer first.
+- **Speed**: `SearchService` caches one engine and rebuilds it only after `invalidate()` (called from
+  `AppModel.reload` and after OCR). `ShelfView` searches in a `.task(id:)` that waits 80 ms and is cancelled
+  by the next keystroke; the work runs off the main thread.

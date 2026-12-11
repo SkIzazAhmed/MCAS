@@ -36,6 +36,10 @@ final class AppModel {
     private(set) var searchFocusRequest = 0
 
     @ObservationIgnored let store: HistoryStore
+    /// The ranked search engine, rebuilt only after history changes.
+    @ObservationIgnored let searchService = SearchService()
+    /// Goes up whenever history changes, so an open search refreshes its results.
+    private(set) var dataVersion = 0
     @ObservationIgnored let settings: AppSettings
     @ObservationIgnored private let watcher: PasteboardWatcher
     @ObservationIgnored private let pasteService: PasteService
@@ -161,15 +165,23 @@ final class AppModel {
             pinnedItems = try store.pinned()
             recentItems = try store.recent(limit: 500)
             totalCount = try store.count()
+            searchService.invalidate()
+            dataVersion += 1
         } catch {
             Log.storage.error("Loading failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
-    /// Search across all history (F9). Empty query → no results.
-    func search(_ query: String) -> [ClipItem] {
+    /// Search across all history (F9), ranked best first; see SearchEngine.
+    /// Runs in the background so typing never stutters. Empty query → no results.
+    func search(_ query: String) async -> [ClipItem] {
+        let store = self.store
+        let service = searchService
+        let ids = await Task.detached(priority: .userInitiated) {
+            service.search(query, store: store)
+        }.value
         do {
-            return try store.search(query)
+            return try store.items(withIDs: ids)
         } catch {
             Log.storage.error("Search failed: \(error.localizedDescription, privacy: .public)")
             return []
@@ -304,9 +316,11 @@ final class AppModel {
     private func readText(in imageData: Data, itemID: Int64) {
         guard settings.readsTextInImages else { return }
         let store = self.store
+        let service = searchService
         Task.detached(priority: .utility) {
             let text = TextRecognizer.recognizeText(in: imageData) ?? ""
             try? store.setOCRText(id: itemID, text)
+            service.invalidate() // so the words in the image become searchable
             if !text.isEmpty { Log.capture.info("Read \(text.count) characters of text in an image") }
         }
     }
@@ -315,11 +329,13 @@ final class AppModel {
     func catchUpOnTextInImages() {
         guard settings.readsTextInImages else { return }
         let store = self.store
+        let service = searchService
         Task.detached(priority: .background) {
             guard let pending = try? store.imagesNeedingOCR(limit: 50), !pending.isEmpty else { return }
             for image in pending {
                 try? store.setOCRText(id: image.id, TextRecognizer.recognizeText(in: image.data) ?? "")
             }
+            service.invalidate()
             Log.capture.info("Scanned \(pending.count) older image(s) for text")
         }
     }
